@@ -26,7 +26,7 @@
 | Component         | Version / Detail                                                                                        |
 |-------------------|---------------------------------------------------------------------------------------------------------|
 | Java              | 27                                                                                                      |
-| Spring Boot       | 4.1.1 (via super-pom 1.2.0)                                                                             |
+| Spring Boot       | 4.1.2 (via super-pom 1.2.2)                                                                             |
 | Spring Security   | OAuth2 Client — client_credentials only, no login flow                                                  |
 | HTTP client       | [`RestClient`][RestClient] + [`OAuth2ClientHttpRequestInterceptor`][OAuth2ClientHttpRequestInterceptor] |
 | API docs          | springdoc-openapi (Swagger UI)                                                                          |
