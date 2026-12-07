@@ -2,7 +2,8 @@
 
 <p>Spring Boot 4.1 REST API demonstrating <b>PingOne MFA</b> device pairing and device-authentication (OTP) flows — worker client-credentials only, no browser login involved.</p>
 
-## <span style="color:hsl(141,80%,58%)">Table of contents</span>
+<a id="table-of-contents"></a>
+## <span style="color:hsl(141,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
 1. 🧰 [Stack](#stack)
 2. 📖 [What is PingOne MFA?](#what-is-pingone-mfa)
@@ -21,7 +22,7 @@
 ---
 
 <a id="stack"></a>
-## <span style="color:hsl(278,80%,58%)">1. 🧰 Stack</span>
+## <span style="color:hsl(278,80%,58%)">1. 🧰 <a name="h-01-stack"><img src="images/icons/heading/README/01-stack.svg" height="36" align="middle" alt="Stack"></a></span>
 
 | Component         | Version / Detail                                                                                        |
 |-------------------|---------------------------------------------------------------------------------------------------------|
@@ -35,7 +36,7 @@
 | Build             | Maven 3.9+                                                                                              |
 
 <a id="what-is-pingone-mfa"></a>
-## <span style="color:hsl(56,80%,50%)">2. 📖 What is PingOne MFA?</span>
+## <span style="color:hsl(56,80%,50%)">2. 📖 <a name="h-02-what-is-pingone-mfa"><img src="images/icons/heading/README/02-what-is-pingone-mfa.svg" height="36" align="middle" alt="What is PingOne MFA?"></a></span>
 
 <ul>
 
@@ -58,7 +59,7 @@ policy has said "require MFA":
 <p align="center"><sub>Diagram: <a href="https://learn.microsoft.com/entra/identity/authentication/howto-mfa-getstarted">Microsoft Entra documentation</a> (MIT, © Microsoft) — the same pattern PingOne policies implement.</sub></p>
 
 <a id="architecture"></a>
-## <span style="color:hsl(193,80%,58%)">3. 🏗️ Architecture</span>
+## <span style="color:hsl(193,80%,58%)">3. 🏗️ <a name="h-03-architecture"><img src="images/icons/heading/README/03-architecture.svg" height="36" align="middle" alt="Architecture"></a></span>
 
 ```mermaid
 flowchart LR
@@ -77,7 +78,7 @@ flowchart LR
 </ul>
 
 <a id="pingone-setup"></a>
-## <span style="color:hsl(331,80%,58%)">4. 🔑 PingOne setup (you do this once)</span>
+## <span style="color:hsl(331,80%,58%)">4. 🔑 <a name="h-04-pingone-setup-you-do-this-once"><img src="images/icons/heading/README/04-pingone-setup-you-do-this-once.svg" height="36" align="middle" alt="PingOne setup (you do this once)"></a></span>
 
 <ul>
 
@@ -91,7 +92,7 @@ flowchart LR
 </ul>
 
 <a id="configuration"></a>
-## <span style="color:hsl(15,80%,58%)">5. ⚙️ Configuration</span>
+## <span style="color:hsl(15,80%,58%)">5. ⚙️ <a name="h-05-configuration"><img src="images/icons/heading/README/05-configuration.svg" height="36" align="middle" alt="Configuration"></a></span>
 
 All of it is environment-variable driven — nothing above goes in source control:
 
@@ -110,7 +111,7 @@ export PING_WORKER_CLIENT_SECRET=your-worker-client-secret
 </ul>
 
 <a id="quick-start"></a>
-## <span style="color:hsl(85,80%,50%)">6. 🚀 Quick start</span>
+## <span style="color:hsl(85,80%,50%)">6. 🚀 <a name="h-06-quick-start"><img src="images/icons/heading/README/06-quick-start.svg" height="36" align="middle" alt="Quick start"></a></span>
 
 ```bash
 ./mvnw spring-boot:run
@@ -119,7 +120,7 @@ export PING_WORKER_CLIENT_SECRET=your-worker-client-secret
 ```
 
 <a id="rest-api"></a>
-## <span style="color:hsl(240,80%,58%)">7. 📡 REST API</span>
+## <span style="color:hsl(240,80%,58%)">7. 📡 <a name="h-07-rest-api"><img src="images/icons/heading/README/07-rest-api.svg" height="36" align="middle" alt="REST API"></a></span>
 
 | Method | Path                                      | Purpose                                             |
 |--------|--------------------------------------------|------------------------------------------------------|
@@ -144,7 +145,7 @@ curl -s -X POST localhost:8090/api/mfa/authentications/03e1897e-.../otp \
 ```
 
 <a id="mfa-flow-end-to-end"></a>
-## <span style="color:hsl(6,80%,58%)">8. 🔄 MFA flow, end to end</span>
+## <span style="color:hsl(6,80%,58%)">8. 🔄 <a name="h-08-mfa-flow-end-to-end"><img src="images/icons/heading/README/08-mfa-flow-end-to-end.svg" height="36" align="middle" alt="MFA flow, end to end"></a></span>
 
 ```mermaid
 sequenceDiagram
@@ -175,7 +176,7 @@ sequenceDiagram
 ```
 
 <a id="device-pairing-and-face-verification"></a>
-## <span style="color:hsl(320,80%,58%)">9. 📱 Device pairing after app install — and where face verification fits</span>
+## <span style="color:hsl(320,80%,58%)">9. 📱 <a name="h-09-device-pairing-after-app-install-and-where-face-verification-fits"><img src="images/icons/heading/README/09-device-pairing-after-app-install-and-where-face-verification-fits.svg" height="36" align="middle" alt="Device pairing after app install — and where face verification fits"></a></span>
 
 <ul>
 
@@ -190,7 +191,7 @@ sequenceDiagram
 </ul>
 
 <a id="gui-vs-rest-api"></a>
-## <span style="color:hsl(48,80%,50%)">10. 🌐 Does MFA only work for a GUI, or can a REST API drive it?</span>
+## <span style="color:hsl(48,80%,50%)">10. 🌐 <a name="h-10-does-mfa-only-work-for-a-gui-or-can-a-rest-api-drive-it"><img src="images/icons/heading/README/10-does-mfa-only-work-for-a-gui-or-can-a-rest-api-drive-it.svg" height="36" align="middle" alt="Does MFA only work for a GUI, or can a REST API drive it?"></a></span>
 
 <ul>
 
@@ -201,7 +202,7 @@ sequenceDiagram
 </ul>
 
 <a id="testing"></a>
-## <span style="color:hsl(210,80%,58%)">11. 🧪 Testing</span>
+## <span style="color:hsl(210,80%,58%)">11. 🧪 <a name="h-11-testing"><img src="images/icons/heading/README/11-testing.svg" height="36" align="middle" alt="Testing"></a></span>
 
 ```bash
 ./mvnw test
@@ -216,7 +217,7 @@ sequenceDiagram
 </ul>
 
 <a id="security-notes"></a>
-## <span style="color:hsl(0,80%,58%)">12. 🔒 Security notes</span>
+## <span style="color:hsl(0,80%,58%)">12. 🔒 <a name="h-12-security-notes"><img src="images/icons/heading/README/12-security-notes.svg" height="36" align="middle" alt="Security notes"></a></span>
 
 <ul>
 
@@ -229,7 +230,7 @@ sequenceDiagram
 </ul>
 
 <a id="references"></a>
-## <span style="color:hsl(170,80%,58%)">13. 📚 References</span>
+## <span style="color:hsl(170,80%,58%)">13. 📚 <a name="h-13-references"><img src="images/icons/heading/README/13-references.svg" height="36" align="middle" alt="References"></a></span>
 
 <ul>
 
