@@ -18,10 +18,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Our own API surface — thin pass-through to {@link PingOneMfaClient}. Kept separate from the
- * PingOne wire DTOs deliberately: callers of this demo API never see PingOne's shape directly,
- * which is also where you'd add your own auth (session, JWT, whatever fronts this service) on
- * top of the worker-token calls this service makes to PingOne on the caller's behalf.
+ * Our own API surface — thin pass-through to {@link PingOneMfaClient}, which answers with a trimmed
+ * view of PingOne's resources. This is also where you'd add your own auth (session, JWT, whatever
+ * fronts this service) on top of the worker-token calls it makes to PingOne on the caller's behalf.
  */
 @RestController
 @RequiredArgsConstructor

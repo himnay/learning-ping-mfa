@@ -1,256 +1,315 @@
-# <span style="color:hsl(204,80%,58%)">Learning PingOne MFA</span>
+# <span style="color:hsl(204,80%,58%)">learning-ping-mfa — a second factor through the PingOne API</span>
 
-<p>Spring Boot 4.1 REST API demonstrating <b>PingOne MFA</b> device pairing and device-authentication (OTP) flows — worker client-credentials only, no browser login involved.</p>
+Your app already checks the password. Now it should also ask for a code from the user's phone, without
+sending codes and managing phones itself. [PingOne MFA](https://developer.pingidentity.com/pingone-api/mfa/introduction.html),
+a cloud service from Ping Identity, does that part. This project is a small Spring Boot service that calls
+it: it pairs a device with a user, sends a code, and checks the code the user typed.
+
+> This is a teaching project. Its own endpoints have no login, so run it only on your own machine.
+> [Section 3](#calling-app) and [section 9](#security-notes) say what a real system must add.
 
 <a id="table-of-contents"></a>
 ## <span style="color:hsl(141,80%,58%)"><a name="h-00-table-of-contents"><img src="images/icons/heading/README/00-table-of-contents.svg" height="36" align="middle" alt="Table of contents"></a></span>
 
-1. 🧰 [Stack](#stack)
-2. 📖 [What is PingOne MFA?](#what-is-pingone-mfa)
-3. 🏗️ [Architecture](#architecture)
-4. 🔑 [PingOne setup (you do this once)](#pingone-setup)
-5. ⚙️ [Configuration](#configuration)
-6. 🚀 [Quick start](#quick-start)
-7. 📡 [REST API](#rest-api)
-8. 🔄 [MFA flow, end to end](#mfa-flow-end-to-end)
-9. 📱 [Device pairing after app install — and where face verification fits](#device-pairing-and-face-verification)
-10. 🌐 [Does MFA only work for a GUI, or can a REST API drive it?](#gui-vs-rest-api)
-11. 🧪 [Testing](#testing)
-12. 🔒 [Security notes](#security-notes)
-13. 📚 [References](#references)
+1. 📖 [Four words you need](#four-words)
+2. 🔄 [How a check works](#mfa-flow-end-to-end)
+3. 🔗 [What the calling app must do itself](#calling-app)
+4. 📱 [Pairing a device](#device-pairing-and-face-verification)
+    - 4.1 [Phone number, email or authenticator app](#remote-devices)
+    - 4.2 [The PingOne mobile app, and where the face scan happens](#native-app)
+5. 🧭 [Where this fits in a login](#where-it-fits)
+6. 🏗️ [How the service talks to PingOne](#architecture)
+    - 6.1 [The worker token](#worker-token)
+    - 6.2 [Whose fault is an error?](#errors)
+7. 🔑 [Set it up and run it](#pingone-setup)
+8. 📡 [REST API and tests](#rest-api)
+9. 🔒 [Security notes](#security-notes)
+10. 📚 [Further reading](#references)
 
 ---
 
-<a id="stack"></a>
-## <span style="color:hsl(278,80%,58%)">1. 🧰 <a name="h-01-stack"><img src="images/icons/heading/README/01-stack.svg" height="36" align="middle" alt="Stack"></a></span>
+<a id="four-words"></a>
+## <span style="color:hsl(56,80%,50%)">1. 📖 <a name="h-01-four-words-you-need"><img src="images/icons/heading/README/01-four-words-you-need.svg" height="36" align="middle" alt="Four words you need"></a></span>
 
-| Component         | Version / Detail                                                                                        |
-|-------------------|---------------------------------------------------------------------------------------------------------|
-| Java              | 27                                                                                                      |
-| Spring Boot       | 4.1.2 (via super-pom 1.2.2)                                                                             |
-| Spring Security   | OAuth2 Client — client_credentials only, no login flow                                                  |
-| HTTP client       | [`RestClient`][RestClient] + [`OAuth2ClientHttpRequestInterceptor`][OAuth2ClientHttpRequestInterceptor] |
-| API docs          | springdoc-openapi (Swagger UI)                                                                          |
-| Identity provider | PingOne (Ping Identity) — Platform API + MFA API                                                        |
-| Tests             | JUnit 5, [`@WebMvcTest`][WebMvcTest] + Mockito                                                          |
-| Build             | Maven 3.9+                                                                                              |
+| Word | Meaning |
+|---|---|
+| **Environment** | Your separate area in PingOne, with its own users and policies. Its ID is part of every address |
+| **User** | A person in that environment. This service works only with users who already exist there |
+| **Device** | Something a user can prove to have: a phone number, an email address, an authenticator app (TOTP) or the PingOne mobile app |
+| **Worker** | An application that logs in as itself, not for a user. This service is a worker |
 
-<a id="what-is-pingone-mfa"></a>
-## <span style="color:hsl(56,80%,50%)">2. 📖 <a name="h-02-what-is-pingone-mfa"><img src="images/icons/heading/README/02-what-is-pingone-mfa.svg" height="36" align="middle" alt="What is PingOne MFA?"></a></span>
+---
 
-<ul>
+<a id="mfa-flow-end-to-end"></a>
+## <span style="color:hsl(6,80%,58%)">2. 🔄 <a name="h-02-how-a-check-works"><img src="images/icons/heading/README/02-how-a-check-works.svg" height="36" align="middle" alt="How a check works"></a></span>
 
-- **PingOne** is Ping Identity's cloud IAM platform. An **environment** is your isolated tenant (users, apps, policies) inside it, identified by an `environmentId` (a UUID) — every API call is scoped to one.
-- **PingOne MFA** is the multi-factor piece: it lets a *user* register one or more **devices** (SMS, Voice, Email, TOTP authenticator app, or the PingOne native mobile app for push/biometric) and then challenges those devices during a **device authentication** to prove "something you have" on top of a password.
-- A **Worker application** is PingOne's term for a machine-to-machine (M2M) client — it authenticates itself with `client_id`/`client_secret` via OAuth2 `client_credentials`, gets a token, and calls the Management/MFA APIs *on behalf of* a user, server-side. That's the same client-credentials/worker/service-account pattern from general Spring Boot OAuth2-client learning, applied to a real identity provider — this repo *is* the worker.
-- This is deliberately **not** an OIDC login demo (no `Authorization Code` grant, no browser redirect to PingOne's hosted login). It's the server-side half: an API that pairs devices and drives MFA challenges for users who already exist in your PingOne environment.
+A check is called a **device authentication** in PingOne. It has an ID and a status, and it goes through
+two calls: one starts it, one brings the code. In this example the user has paired a phone number.
 
-</ul>
+```mermaid
+sequenceDiagram
+    actor U as User
+    participant C as Your app
+    participant S as learning-ping-mfa
+    participant P as PingOne
+    C->>S: POST /users/{userId}/authentications
+    S->>P: start a device authentication
+    P-->>U: text message with a code
+    P-->>S: id, status OTP_REQUIRED
+    S-->>C: id, status OTP_REQUIRED
+    U->>C: types the code
+    C->>S: POST /authentications/{id}/otp
+    S->>P: check the code
+    alt right code
+        P-->>S: status COMPLETED
+        S-->>C: 200, status COMPLETED
+    else wrong code
+        P-->>S: 400
+        S-->>C: 400, with PingOne's explanation
+    end
+```
 
-In a real sign-in flow the second factor is rarely demanded every time: a policy weighs signals
-(who, from which device and location, which app, how risky it looks) and then allows, steps up to
-MFA, or blocks. PingOne expresses that as sign-on / MFA policies; this API is what runs once the
-policy has said "require MFA":
+The code never passes through this service on its way to the user. PingOne creates it, sends it and
+decides whether it was right.
+
+The status says what comes next:
+
+| Status | Meaning |
+|---|---|
+| `OTP_REQUIRED` | The user has to enter a code |
+| `PUSH_CONFIRMATION_REQUIRED` | The user has to approve a message in the PingOne mobile app |
+| `DEVICE_SELECTION_REQUIRED` | The user has several devices and one must be chosen |
+| `COMPLETED` | The second factor is proven |
+| `FAILED` | It isn't, and this check is over |
+
+This service covers the first case. It has no endpoint to choose a device or to ask for the result of a
+push message.
+
+---
+
+<a id="calling-app"></a>
+## <span style="color:hsl(170,80%,58%)">3. 🔗 <a name="h-03-what-the-calling-app-must-do-itself"><img src="images/icons/heading/README/03-what-the-calling-app-must-do-itself.svg" height="36" align="middle" alt="What the calling app must do itself"></a></span>
+
+PingOne answers one question: did *this user* pass *this check*? It doesn't know who is logging in to your
+app. Connecting the two is your job, and a mistake here makes the second factor worthless.
+
+Think of an attacker who has stolen Alice's password. They also have an account of their own. They enter
+Alice's password, start a check for *their own* user, pass it with their own phone, and hand your app a
+genuine `COMPLETED`. If the app looks only at the status, the attacker is now logged in as Alice.
+
+So the app has to:
+
+1. **Take the user ID from its own session**, from the password step, and never from the request.
+2. **Keep the authentication ID in that session.** The browser sends only the code, not the ID.
+3. **Accept only `COMPLETED`.** An HTTP `200` alone doesn't mean that the check was passed.
+4. **Use each result once,** and then give the session a new ID.
+
+---
+
+<a id="device-pairing-and-face-verification"></a>
+## <span style="color:hsl(320,80%,58%)">4. 📱 <a name="h-04-pairing-a-device"><img src="images/icons/heading/README/04-pairing-a-device.svg" height="36" align="middle" alt="Pairing a device"></a></span>
+
+Before a device can be used, it must be connected with the user. This moment deserves as much care as the
+login: whoever can pair a device can pass every later check. Ask for an existing factor first, or at least
+for a fresh login.
+
+<a id="remote-devices"></a>
+### <span style="color:hsl(20,80%,58%)">4.1 Phone number, email or authenticator app</span>
+
+`POST /users/{userId}/devices` sends the type and, for `SMS`, `VOICE` and `EMAIL`, the number or address.
+The answer contains the device's status:
+
+- **`ACTIVE`**: it can be used now.
+- **`ACTIVATION_REQUIRED`**: the user must first prove that the device is theirs, by entering a code.
+
+This service has **no endpoint for that activation code**. For type `TOTP` something else is missing too:
+an authenticator app needs the secret, and the service returns only `id`, `type`, `status` and `nickname`.
+So a TOTP device can be created here, but not put to use.
+
+<a id="native-app"></a>
+### <span style="color:hsl(80,80%,50%)">4.2 The PingOne mobile app, and where the face scan happens</span>
+
+The PingOne mobile app is paired the other way round. PingOne's documentation says that such a device can't
+be created with the call above. Instead, the server creates a **pairing key**, the user scans it as a QR
+code or opens it as a link, and the app registers itself with PingOne.
+
+Later, PingOne sends a push message, and the user approves it in the app, for example with a fingerprint or
+a look at the camera. **That scan never reaches a server like this one.** The phone does the comparison, and
+only the answer, approved or denied, travels on. The server sees no more than a changed status.
+
+---
+
+<a id="where-it-fits"></a>
+## <span style="color:hsl(48,80%,50%)">5. 🧭 <a name="h-05-where-this-fits-in-a-login"><img src="images/icons/heading/README/05-where-this-fits-in-a-login.svg" height="36" align="middle" alt="Where this fits in a login"></a></span>
+
+A good login doesn't ask for a second factor every time. It looks at signals such as the place, the device
+and the risk, and then lets the user in, asks for more, or refuses. This service is the "require MFA" in the
+middle, after that decision:
 
 <p align="center">
   <img src="image/risk-based-mfa.png" alt="Signals (user and location, device, application, real-time risk) feed a decision: allow access, require MFA, or block access, before reaching apps and data" width="620"/>
 </p>
 
-<p align="center"><sub>Diagram: <a href="https://learn.microsoft.com/entra/identity/authentication/howto-mfa-getstarted">Microsoft Entra documentation</a> (MIT, © Microsoft) — the same pattern PingOne policies implement.</sub></p>
+<p align="center"><sub>Picture: <a href="https://learn.microsoft.com/entra/identity/authentication/howto-mfa-getstarted">Microsoft Entra documentation</a>, © Microsoft. The idea is the same with PingOne policies.</sub></p>
+
+There are two ways to use PingOne for it:
+
+| | PingOne's own login pages | The MFA API (this project) |
+|---|---|---|
+| Who shows the pages | PingOne. The browser is redirected there, with OpenID Connect | Your app |
+| Who checks the password and makes the decision | PingOne, by its policies | Your app |
+| Who connects user, session and result | PingOne | **You**, see [section 3](#calling-app) |
+| Fits | Most web and mobile logins | An existing login that needs a second factor, or a program without a browser |
+
+If you can choose, let PingOne do the whole login. There is less to get wrong.
+
+---
 
 <a id="architecture"></a>
-## <span style="color:hsl(193,80%,58%)">3. 🏗️ <a name="h-03-architecture"><img src="images/icons/heading/README/03-architecture.svg" height="36" align="middle" alt="Architecture"></a></span>
+## <span style="color:hsl(193,80%,58%)">6. 🏗️ <a name="h-06-how-the-service-talks-to-pingone"><img src="images/icons/heading/README/06-how-the-service-talks-to-pingone.svg" height="36" align="middle" alt="How the service talks to PingOne"></a></span>
 
 ```mermaid
 flowchart LR
-    caller["Caller<br/>(curl / your frontend / another service)"] -->|"REST calls<br/>/api/mfa/**"| api["learning-ping-mfa<br/>(this app)"]
-    api -->|"client_credentials<br/>(cached &amp; auto-refreshed)"| token["auth.pingone.com/{envId}/as/token"]
-    api -->|"Bearer token<br/>device CRUD"| mgmt["api.pingone.com/environments/{envId}/…"]
-    api -->|"Bearer token<br/>deviceAuthentications"| auth["auth.pingone.com/{envId}/deviceAuthentications"]
+    C["Your app"] -- "/api/mfa/…" --> S["learning-ping-mfa"]
+    S -- "worker ID and secret" --> T["auth.pingone.com<br/>/{envId}/as/token"]
+    S -- "token: start and check" --> A["auth.pingone.com<br/>/{envId}/deviceAuthentications"]
+    S -- "token: pair and list devices" --> M["api.pingone.com<br/>/environments/{envId}/users/…"]
 ```
 
-<ul>
+PingOne has two domains: one for logins and checks (`auth`) and one for managing data (`api`).
+`PingOneClientConfig` therefore creates two [`RestClient`][RestClient]s. `PingOneMfaClient` uses them and is
+the only class that knows PingOne's addresses and formats.
 
-- `PingOneClientConfig` wires two [`RestClient`][RestClient] beans — one per PingOne domain, since device CRUD lives on the **Management API** domain and device authentication lives on the **Auth API** domain (confirmed against PingOne's live API docs, 2026-09; not the same base URL).
-- Both share one [`OAuth2AuthorizedClientManager`][OAuth2AuthorizedClientManager] doing `client_credentials` against the `pingone-worker` registration — Spring Security caches the token and re-fetches it once it expires, so `PingOneMfaClient` never touches token logic directly ([`OAuth2ClientHttpRequestInterceptor`][OAuth2ClientHttpRequestInterceptor] stamps every outgoing request).
-- Our own `/api/mfa/**` endpoints are intentionally `permitAll()` in this demo (see [Security notes](#security-notes)) — a real deployment fronts them with its own auth.
+One of these formats is unusual. The code is sent with a `POST` to the authentication itself, and PingOne
+recognises what is meant only by the content type, `application/vnd.pingidentity.otp.check+json`. Plain
+JSON is refused.
 
-</ul>
+<a id="worker-token"></a>
+### <span style="color:hsl(20,80%,58%)">6.1 The worker token</span>
+
+Every call needs an access token. The service gets it with its own ID and secret, the OAuth grant called
+**client credentials**. No user and no browser are involved.
+
+`PingOneMfaClient` contains no code for this. An
+[`OAuth2ClientHttpRequestInterceptor`][OAuth2ClientHttpRequestInterceptor] from Spring Security adds the
+token to each request:
+
+- The token is fetched with the first call and then reused until it expires.
+- If PingOne answers `401` earlier, for example because the token was revoked, the token is thrown away.
+  That one call fails, and the next one gets a new token.
+
+<a id="errors"></a>
+### <span style="color:hsl(80,80%,50%)">6.2 Whose fault is an error?</span>
+
+Passing on every PingOne error would mislead the caller. A `401` from PingOne means that *this service* has
+a problem with its token. The caller would think that *they* have to log in. `ApiExceptionHandler` therefore
+separates the two kinds:
+
+| What happened | The caller gets |
+|---|---|
+| The request was wrong: wrong code, unknown user, too many attempts | PingOne's own status and text (`400`, `404`, `429`, …) |
+| PingOne refuses this service, issues no token, or has a fault itself | `502`, with the details only in the log |
+| PingOne doesn't answer, or can't be reached | `504`, after 5 seconds without a connection or 30 seconds without an answer |
+
+---
 
 <a id="pingone-setup"></a>
-## <span style="color:hsl(331,80%,58%)">4. 🔑 <a name="h-04-pingone-setup-you-do-this-once"><img src="images/icons/heading/README/04-pingone-setup-you-do-this-once.svg" height="36" align="middle" alt="PingOne setup (you do this once)"></a></span>
+## <span style="color:hsl(331,80%,58%)">7. 🔑 <a name="h-07-set-it-up-and-run-it"><img src="images/icons/heading/README/07-set-it-up-and-run-it.svg" height="36" align="middle" alt="Set it up and run it"></a></span>
 
-<ul>
+The service uses Spring Boot 4.1 (as of 2026). You need JDK 27 and a PingOne account (there are free trials). In the PingOne console (as of 2026):
 
-1. Sign up for a PingOne trial / use your org's tenant at [pingidentity.com](https://www.pingidentity.com) and create (or pick) an **Environment**. Copy its **Environment ID** (a UUID, shown on the environment's dashboard).
-2. **Applications → + Add Application → Worker.** This is the M2M client this app authenticates as. Note its **Client ID** and **Client Secret**.
-3. Grant that Worker application the roles it needs to call the MFA API — at minimum **Identity Data Admin** (device CRUD) and the `mfa:authenticate:device` permission (device authentication). PingOne manages this under **Roles** on the application/actor.
-4. **Identities → Users → + Add User** — create at least one test user, note their **User ID** (UUID). This app registers devices and drives challenges *for* that user ID.
-5. **Experiences → MFA → Policies** (or your environment's default MFA policy) — make sure at least one device type (SMS/Email/TOTP) is enabled, otherwise `deviceAuthentications` has nothing to challenge against.
-6. Note which **region** your environment is in — the base domains differ (`auth.pingone.com`/`api.pingone.com` for North America, `.eu` for Europe, `.asia` for APAC, `.ca` for Canada). This app defaults to the NA domains; override them in `application.yaml` if yours is elsewhere.
+1. Create an **environment** and copy its ID.
+2. **Applications → Add Application → Worker.** Copy the client ID and the client secret.
+3. Give the worker the role **Identity Data Admin**, for the devices, and the permission
+   `mfa:authenticate:device`, for the checks. Nothing more: whoever gets hold of this secret has the same
+   rights.
+4. **Identities → Users**: add a test user and copy the user ID.
+5. **Experiences → MFA → Policies**: allow at least one device type.
 
-</ul>
-
-<a id="configuration"></a>
-## <span style="color:hsl(15,80%,58%)">5. ⚙️ <a name="h-05-configuration"><img src="images/icons/heading/README/05-configuration.svg" height="36" align="middle" alt="Configuration"></a></span>
-
-All of it is environment-variable driven — nothing above goes in source control:
+The values go into environment variables, never into a file in Git:
 
 ```bash
 export PING_ENVIRONMENT_ID=your-environment-id
 export PING_WORKER_CLIENT_ID=your-worker-client-id
 export PING_WORKER_CLIENT_SECRET=your-worker-client-secret
+
+# only if your environment isn't in North America; for Europe, for example:
+export PING_AUTH_BASE_URL=https://auth.pingone.eu
+export PING_API_BASE_URL=https://api.pingone.eu
+
+./mvnw spring-boot:run
 ```
 
-<ul>
+The other regions end in `.asia` (Asia-Pacific) and `.ca` (Canada). The service sends its secret to this
+address, so it accepts only these four endings, with HTTPS. With anything else it doesn't start.
 
-- `ping.environment-id`, `ping.auth-base-url`, `ping.api-base-url` — bound via `PingOneProperties` ([`@ConfigurationPropertiesScan`][ConfigurationPropertiesScan], no [`@Component`][Component]/[`@EnableConfigurationProperties`][EnableConfigurationProperties] boilerplate needed).
-- `spring.security.oauth2.client.registration.pingone-worker.*` — the `client_credentials` registration Spring Security uses to fetch the worker token; `spring.security.oauth2.client.provider.pingone-worker.token-uri` points at `auth.pingone.com/{environmentId}/as/token`.
-- See `application.yaml` for the full set and defaults.
-
-</ul>
-
-<a id="quick-start"></a>
-## <span style="color:hsl(85,80%,50%)">6. 🚀 <a name="h-06-quick-start"><img src="images/icons/heading/README/06-quick-start.svg" height="36" align="middle" alt="Quick start"></a></span>
+Now go through a check by hand:
 
 ```bash
-./mvnw spring-boot:run
-# Swagger UI: http://localhost:8090/swagger-ui.html
-# OpenAPI doc: http://localhost:8090/v3/api-docs
+API=http://localhost:8090/api/mfa
+JSON='Content-Type: application/json'
+
+# 1. pair a phone number
+curl -s $API/users/$USER_ID/devices -H "$JSON" \
+  -d '{"type": "SMS", "target": "+15125550000", "nickname": "My phone"}'
+
+# 2. start a check: PingOne sends the code. Copy the id from the answer
+curl -s -X POST $API/users/$USER_ID/authentications
+
+# 3. send the code
+curl -s $API/authentications/$AUTHENTICATION_ID/otp -H "$JSON" -d '{"otp": "123456"}'
 ```
+
+---
 
 <a id="rest-api"></a>
-## <span style="color:hsl(240,80%,58%)">7. 📡 <a name="h-07-rest-api"><img src="images/icons/heading/README/07-rest-api.svg" height="36" align="middle" alt="REST API"></a></span>
+## <span style="color:hsl(240,80%,58%)">8. 📡 <a name="h-08-rest-api-and-tests"><img src="images/icons/heading/README/08-rest-api-and-tests.svg" height="36" align="middle" alt="REST API and tests"></a></span>
 
-| Method | Path                                      | Purpose                                             |
-|--------|--------------------------------------------|------------------------------------------------------|
-| POST   | `/api/mfa/users/{userId}/devices`          | Register (pair) an SMS/Voice/Email/TOTP device       |
-| GET    | `/api/mfa/users/{userId}/devices`          | List a user's registered devices                     |
-| POST   | `/api/mfa/users/{userId}/authentications`  | Start an MFA challenge against the user's device      |
-| POST   | `/api/mfa/authentications/{id}/otp`        | Submit the OTP to complete an `OTP_REQUIRED` challenge |
+All addresses start with `/api/mfa`. Swagger UI is at `http://localhost:8090/swagger-ui.html`.
 
-```bash
-# 1. pair an SMS device
-curl -s -X POST localhost:8090/api/mfa/users/$USER_ID/devices \
-  -H 'Content-Type: application/json' \
-  -d '{"type":"SMS","target":"+15125550000","nickname":"My phone"}'
+| Request | Body | What it does |
+|---|---|---|
+| `POST /users/{userId}/devices` | `type` (`SMS`, `VOICE`, `EMAIL`, `TOTP`), `target`, `nickname` | Pairs a device. `201` |
+| `GET /users/{userId}/devices` | | Lists the user's devices |
+| `POST /users/{userId}/authentications` | | Starts a check. `201` |
+| `POST /authentications/{id}/otp` | `otp`, 6 to 10 digits | Checks the code |
 
-# 2. start a challenge
-curl -s -X POST localhost:8090/api/mfa/users/$USER_ID/authentications
-# → {"id":"03e1897e-...","status":"OTP_REQUIRED", ...}   (PingOne texts the user a code)
+`./mvnw test` needs no PingOne account, and no test contacts PingOne. The settings in `src/test/resources`
+replace its addresses with a closed port on localhost:
 
-# 3. complete it with the code the user received
-curl -s -X POST localhost:8090/api/mfa/authentications/03e1897e-.../otp \
-  -H 'Content-Type: application/json' -d '{"otp":"123456"}'
-```
+| Test | What it covers |
+|---|---|
+| `PingOneMfaClientTest` | The requests look exactly as PingOne expects them: address, content type and body |
+| `PingMfaControllerTest` | Our own API and the translation of errors |
+| `WorkerTokenTest` | The whole service against a fake PingOne on localhost: getting a token, reusing it, replacing a revoked one, being refused one |
+| `PingOnePropertiesTest` | Only PingOne's own addresses are accepted |
+| `LearningPingMfaApplicationTests` | The application starts |
 
-<a id="mfa-flow-end-to-end"></a>
-## <span style="color:hsl(6,80%,58%)">8. 🔄 <a name="h-08-mfa-flow-end-to-end"><img src="images/icons/heading/README/08-mfa-flow-end-to-end.svg" height="36" align="middle" alt="MFA flow, end to end"></a></span>
-
-```mermaid
-sequenceDiagram
-    participant U as User
-    participant C as Caller (your app)
-    participant P as learning-ping-mfa
-    participant PO as PingOne
-
-    U->>C: has an account, needs MFA
-    C->>P: POST /users/{id}/devices {type: SMS, target}
-    P->>PO: POST .../users/{id}/devices (worker token)
-    PO-->>P: device {id, status: ACTIVATION_REQUIRED or ACTIVE}
-    P-->>C: device registered
-
-    Note over U,PO: later — user attempts something sensitive
-
-    C->>P: POST /users/{id}/authentications
-    P->>PO: POST .../deviceAuthentications {user.id}
-    PO-->>P: {id, status: OTP_REQUIRED}
-    PO->>U: sends OTP via SMS/Email/push
-    P-->>C: {id, status: OTP_REQUIRED}
-
-    U->>C: enters the code they received
-    C->>P: POST /authentications/{id}/otp {otp}
-    P->>PO: POST .../deviceAuthentications/{id} {otp}<br/>Content-Type: application/vnd.pingidentity.otp.check+json
-    PO-->>P: {status: COMPLETED or FAILED}
-    P-->>C: challenge result
-```
-
-<a id="device-pairing-and-face-verification"></a>
-## <span style="color:hsl(320,80%,58%)">9. 📱 <a name="h-09-device-pairing-after-app-install-and-where-face-verification-fits"><img src="images/icons/heading/README/09-device-pairing-after-app-install-and-where-face-verification-fits.svg" height="36" align="middle" alt="Device pairing after app install — and where face verification fits"></a></span>
-
-<ul>
-
-- **This repo pairs "remote" devices** (SMS/Voice/Email/TOTP) the way shown above — the *server* calls `POST /devices` with a phone number or email, PingOne sends a code to prove the user actually controls it, and the device flips from `ACTIVATION_REQUIRED` to `ACTIVE`.
-- **The native PingOne mobile app (push + biometric/face) pairs differently, and our API deliberately can't drive it.** Per PingOne's own docs: *"a user cannot create a native (mobile) device with `POST .../users/{userId}/devices`"* — a native device is paired with a **pairing key** instead:
-    1. Server-side (this app, or the PingOne admin console) generates a **pairing key** for the user.
-    2. That key is handed to the PingOne mobile app — usually via a QR code or deep link the user scans/taps right after installing the app.
-    3. The app exchanges the pairing key for device credentials directly with PingOne (device-to-cloud, not through our API) and registers itself as an `ACTIVE` device tied to that user.
-    4. **Face verification happens entirely on-device and inside PingOne's client SDK**, never through our REST API: the mobile app captures the face scan, does local liveness/matching against the enrolled template (or PingOne's cloud-based facial-comparison service, depending on config), and only the *result* — "user confirmed" / "user denied" — crosses the network back to PingOne as a signed assertion. Our server only ever sees a `deviceAuthentications` status flip from `PUSH_CONFIRMATION_REQUIRED` to `COMPLETED`; it never sees, stores, or verifies biometric data itself. That's by design — biometric templates never leave the device/PingOne's biometric infrastructure.
-- So: the OTP flow this repo implements (SMS/Voice/Email/TOTP) is entirely REST-drivable start to finish. Push-with-face-verification is REST-drivable for *initiating and polling* the challenge (`deviceAuthentications` with `PUSH_CONFIRMATION_REQUIRED`), but the pairing step and the actual face capture require the native mobile SDK — there's no REST endpoint that accepts a face scan directly.
-
-</ul>
-
-<a id="gui-vs-rest-api"></a>
-## <span style="color:hsl(48,80%,50%)">10. 🌐 <a name="h-10-does-mfa-only-work-for-a-gui-or-can-a-rest-api-drive-it"><img src="images/icons/heading/README/10-does-mfa-only-work-for-a-gui-or-can-a-rest-api-drive-it.svg" height="36" align="middle" alt="Does MFA only work for a GUI, or can a REST API drive it?"></a></span>
-
-<ul>
-
-- **It's REST-first, not GUI-only.** Everything this repo does — pairing an SMS/Email/TOTP device, starting a challenge, checking an OTP — is a plain HTTP call to `auth.pingone.com`/`api.pingone.com`. There's no requirement to redirect a browser anywhere for this flow; that's exactly why a headless service (a backend, a CLI, a batch job) can drive MFA the same way this app does.
-- **What *does* need a client surface** is anything involving the native mobile app: push confirmation and face/biometric verification happen inside PingOne's mobile SDK, and QR-code/pairing-key device enrollment typically wants something a human can scan. But even then, the *orchestration* (create the pairing key, kick off the challenge, poll/react to status) is still REST — only the biometric capture itself needs the SDK.
-- PingOne also has a separate **DaVinci / hosted sign-on** flow (redirect-based, OIDC `Authorization Code` grant) for browser login *with* MFA baked into a sign-on policy — that one genuinely is GUI-driven, because it's solving a different problem (interactive user login), not "call MFA as a headless API." This repo intentionally uses the other, REST-native surface (`deviceAuthentications`) instead, since the goal here is learning the API, not building a login page.
-
-</ul>
-
-<a id="testing"></a>
-## <span style="color:hsl(210,80%,58%)">11. 🧪 <a name="h-11-testing"><img src="images/icons/heading/README/11-testing.svg" height="36" align="middle" alt="Testing"></a></span>
-
-```bash
-./mvnw test
-```
-
-<ul>
-
-- `LearningPingMfaApplicationTests` — full [`@SpringBootTest`][SpringBootTest] context load, proves the real app (worker OAuth2 registration, both [`RestClient`][RestClient] beans, `SecurityConfig`) wires up without a live PingOne connection — no network call happens at context-startup, only lazily on the first outbound request.
-- `PingMfaControllerTest` — [`@WebMvcTest`][WebMvcTest] slice with `PingOneMfaClient` mocked via [`@MockitoBean`][MockitoBean], asserting our controller's JSON shape independent of PingOne being reachable. It also pins the error mapping (PingOne 401/5xx → 502, PingOne 400 passed through) and the OTP format check.
-- `PingOneMfaClientTest` — binds [`MockRestServiceServer`][MockRestServiceServer] to the `RestClient` to pin PingOne's wire contract: JSON user reference for `deviceAuthentications`, the `application/vnd.pingidentity.otp.check+json` media type for the OTP check, and ids staying inside their URL path segment.
-
-</ul>
+---
 
 <a id="security-notes"></a>
-## <span style="color:hsl(0,80%,58%)">12. 🔒 <a name="h-12-security-notes"><img src="images/icons/heading/README/12-security-notes.svg" height="36" align="middle" alt="Security notes"></a></span>
+## <span style="color:hsl(0,80%,58%)">9. 🔒 <a name="h-09-security-notes"><img src="images/icons/heading/README/09-security-notes.svg" height="36" align="middle" alt="Security notes"></a></span>
 
-<ul>
+- **The endpoints are open, on purpose.** `SecurityConfig` allows every request, because Spring Boot would
+  otherwise put a browser login in front, which makes no sense here. As it is, anyone who reaches the
+  service can pair their own phone with any user. In a real system only your app may call it, with its own
+  token or certificate.
+- **The user ID comes from the address.** For a service that only your app can call, that's fine. If end
+  users call it directly, take the ID from their login instead.
+- **IDs can't lead somewhere else.** An ID such as `../../users` is encoded and stays one part of the
+  address. Without that, a caller could reach other PingOne endpoints with the worker's rights.
+- **Text messages are the weakest device type.** They can be redirected by taking over the phone number.
+  Any code that a user types can also be typed into a fake login page. Only passkeys and security keys prevent that.
 
-- Never commit real `PING_WORKER_CLIENT_SECRET`/`PING_ENVIRONMENT_ID` values — `application.yaml` only holds `${ENV_VAR:placeholder}` defaults.
-- `spring-boot-starter-oauth2-client` on the classpath auto-secures the *whole app* with a browser-login filter chain by default — `SecurityConfig` replaces that with an explicit, intentional `permitAll()` chain (see its javadoc). A real deployment must put real auth here before this API is reachable from anywhere but localhost. It should also take the PingOne `userId` from the authenticated principal instead of the URL path: as it stands, any caller can enrol devices for, or start MFA against, any user in the environment with the worker's privileges.
-- PingOne errors are not all relayed: a 401/403 from PingOne means *this service's worker credentials* were rejected and 5xx means PingOne is down, so `ApiExceptionHandler` answers 502 (504 for timeouts) and logs the upstream body rather than telling the caller they are unauthenticated. Errors about the caller's input (400 wrong OTP, 404 unknown user, 429) pass through with PingOne's status and body.
-- The OTP must be 6–10 digits before any PingOne call is made, and user/authentication ids are expanded as URI variables, which `RestClient` percent-encodes — an id like `../../users` stays inside its path segment instead of reaching another PingOne endpoint with the worker token.
-- Scope the Worker application's roles to the minimum this app actually calls (`Identity Data Admin` + `mfa:authenticate:device`) — not a full admin role — the same "least privilege for a worker/service account" principle applies here as for any machine client.
-
-</ul>
+---
 
 <a id="references"></a>
-## <span style="color:hsl(170,80%,58%)">13. 📚 <a name="h-13-references"><img src="images/icons/heading/README/13-references.svg" height="36" align="middle" alt="References"></a></span>
+## <span style="color:hsl(170,80%,58%)">10. 📚 <a name="h-10-further-reading"><img src="images/icons/heading/README/10-further-reading.svg" height="36" align="middle" alt="Further reading"></a></span>
 
-<ul>
+- [PingOne Platform API: introduction](https://developer.pingidentity.com/pingone-api/introduction.html)
+- [Create a test environment and get a token](https://developer.pingidentity.com/pingone-api/getting-started/create-a-test-environment/step-1-get-access-token.html)
+- [MFA device authentications](https://developer.pingidentity.com/pingone-api/mfa/mfa-authentication/mfa-device-authentications.html): the status values and the code check
+- [Start a device authentication](https://developer.pingidentity.com/pingone-api/mfa/mfa-authentication/mfa-device-authentications/initialize-device-authentication.html): request and answer
 
-- [PingOne Platform API — introduction](https://developer.pingidentity.com/pingone-api/introduction.html)
-- [Initialize Device Authentication](https://developer.pingidentity.com/pingone-api/mfa/mfa-authentication/mfa-device-authentications/initialize-device-authentication.html) — request/response shape used by `PingOneMfaClient.initiateDeviceAuthentication`
-- [MFA Device Authentications](https://developer.pingidentity.com/pingone-api/mfa/mfa-authentication/mfa-device-authentications.html) — status values, otp.check flow
-- [PingOne MFA — introduction](https://developer.pingidentity.com/pingone-api/mfa/introduction.html)
-- [Getting started — create a test environment](https://developer.pingidentity.com/pingone-api/getting-started/create-a-test-environment/step-1-get-access-token.html)
-
-</ul>
-
-<!-- Library classes mentioned above, linked to their source at the versions this project builds with. -->
-
-[Component]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-context/src/main/java/org/springframework/stereotype/Component.java
-[ConfigurationPropertiesScan]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/core/spring-boot/src/main/java/org/springframework/boot/context/properties/ConfigurationPropertiesScan.java
-[EnableConfigurationProperties]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/core/spring-boot/src/main/java/org/springframework/boot/context/properties/EnableConfigurationProperties.java
-[MockitoBean]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-test/src/main/java/org/springframework/test/context/bean/override/mockito/MockitoBean.java
-[MockRestServiceServer]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-test/src/main/java/org/springframework/test/web/client/MockRestServiceServer.java
-[OAuth2AuthorizedClientManager]: https://github.com/spring-projects/spring-security/blob/7.1.1/oauth2/oauth2-client/src/main/java/org/springframework/security/oauth2/client/OAuth2AuthorizedClientManager.java
-[OAuth2ClientHttpRequestInterceptor]: https://github.com/spring-projects/spring-security/blob/7.1.1/oauth2/oauth2-client/src/main/java/org/springframework/security/oauth2/client/web/client/OAuth2ClientHttpRequestInterceptor.java
-[RestClient]: https://github.com/spring-projects/spring-framework/blob/v7.0.9/spring-web/src/main/java/org/springframework/web/client/RestClient.java
-[SpringBootTest]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/core/spring-boot-test/src/main/java/org/springframework/boot/test/context/SpringBootTest.java
-[WebMvcTest]: https://github.com/spring-projects/spring-boot/blob/v4.1.1/module/spring-boot-webmvc-test/src/main/java/org/springframework/boot/webmvc/test/autoconfigure/WebMvcTest.java
+[OAuth2ClientHttpRequestInterceptor]: https://github.com/spring-projects/spring-security/blob/7.1.2/oauth2/oauth2-client/src/main/java/org/springframework/security/oauth2/client/web/client/OAuth2ClientHttpRequestInterceptor.java
+[RestClient]: https://github.com/spring-projects/spring-framework/blob/v7.0.10/spring-web/src/main/java/org/springframework/web/client/RestClient.java

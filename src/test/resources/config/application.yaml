@@ -1,0 +1,5 @@
+# Added on top of the main application.yaml in every test, so that no test can reach the real PingOne.
+# Port 1 is closed: a call that a test forgot to redirect fails at once.
+ping:
+  auth-base-url: http://localhost:1
+  api-base-url: http://localhost:1

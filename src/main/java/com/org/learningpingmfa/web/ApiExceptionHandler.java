@@ -2,15 +2,19 @@ package com.org.learningpingmfa.web;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.NestedExceptionUtils;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.oauth2.core.OAuth2AuthorizationException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestClientResponseException;
+
+import java.io.IOException;
 
 /**
  * Maps PingOne failures onto our API. Problems with the caller's request (400 wrong OTP, 404 unknown
@@ -39,6 +43,19 @@ public class ApiExceptionHandler {
         return ResponseEntity.status(status)
                 .contentType(contentType != null ? contentType : MediaType.APPLICATION_JSON)
                 .body(ex.getResponseBodyAsString());
+    }
+
+    /**
+     * No worker token, so the actual call was never made: wrong client ID or secret, or a wrong environment
+     * ID, which PingOne answers with 404. Without this handler that 404 would look like an unknown user.
+     */
+    @ExceptionHandler(OAuth2AuthorizationException.class)
+    public ProblemDetail handleNoWorkerToken(OAuth2AuthorizationException ex) {
+        log.error("No worker token from PingOne: {}", ex.getMessage());
+        return NestedExceptionUtils.getMostSpecificCause(ex) instanceof IOException
+                ? ProblemDetail.forStatusAndDetail(HttpStatus.GATEWAY_TIMEOUT, "PingOne did not respond")
+                : ProblemDetail.forStatusAndDetail(
+                        HttpStatus.BAD_GATEWAY, "PingOne did not issue a worker token to this service");
     }
 
     /** Connect/read timeout (see PingOneClientConfig) or connection failure — no response from PingOne at all. */

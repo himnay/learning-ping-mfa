@@ -1,11 +1,14 @@
 package com.org.learningpingmfa.client;
 
 import com.org.learningpingmfa.dto.DeviceAuthenticationResponse;
+import com.org.learningpingmfa.dto.DeviceType;
 import com.org.learningpingmfa.dto.OtpCheckRequest;
+import com.org.learningpingmfa.dto.RegisterDeviceRequest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
+import org.springframework.test.json.JsonCompareMode;
 import org.springframework.test.web.client.MockRestServiceServer;
 import org.springframework.web.client.RestClient;
 
@@ -24,14 +27,44 @@ class PingOneMfaClientTest {
 
     private static final String AUTH = "https://auth.pingone.test/env-1";
 
+    private static final String API = "https://api.pingone.test/environments/env-1";
+
     private MockRestServiceServer server;
+    private MockRestServiceServer apiServer;
     private PingOneMfaClient client;
 
     @BeforeEach
     void setUp() {
         RestClient.Builder authBuilder = RestClient.builder().baseUrl(AUTH);
         server = MockRestServiceServer.bindTo(authBuilder).build();
-        client = new PingOneMfaClient(authBuilder.build(), RestClient.builder().baseUrl("https://api.pingone.test").build());
+        RestClient.Builder apiBuilder = RestClient.builder().baseUrl(API);
+        apiServer = MockRestServiceServer.bindTo(apiBuilder).build();
+        client = new PingOneMfaClient(authBuilder.build(), apiBuilder.build());
+    }
+
+    @Test
+    void registerDevice_sendsThePhoneNumberForSms() {
+        apiServer.expect(requestTo(API + "/users/user-1/devices"))
+                .andExpect(method(HttpMethod.POST))
+                .andExpect(content().json("{\"type\":\"SMS\",\"phone\":\"+15125550000\"}", JsonCompareMode.STRICT))
+                .andRespond(withSuccess("{\"id\":\"d-1\",\"type\":\"SMS\",\"status\":\"ACTIVE\"}", MediaType.APPLICATION_JSON));
+
+        var device = client.registerDevice("user-1", new RegisterDeviceRequest(DeviceType.SMS, "+15125550000", null));
+
+        assertThat(device.id()).isEqualTo("d-1");
+        apiServer.verify();
+    }
+
+    @Test
+    void listDevices_ignoresTheFieldsOfPingOnesPageThatWeDoNotUse() {
+        apiServer.expect(requestTo(API + "/users/user-1/devices"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess("""
+                        {"_links": {"self": {"href": "https://example.test"}}, "count": 1, "size": 1,
+                         "_embedded": {"devices": [{"id": "d-1", "type": "EMAIL", "status": "ACTIVE", "createdAt": "2026-01-01"}]}}
+                        """, MediaType.APPLICATION_JSON));
+
+        assertThat(client.listDevices("user-1")).extracting("id").containsExactly("d-1");
     }
 
     @Test

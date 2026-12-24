@@ -16,21 +16,15 @@ spring:
             scope: openid
         provider:
           pingone-worker:
-            token-uri: https://auth.pingone.com/${PING_ENVIRONMENT_ID:changeme-environment-id}/as/token
+            token-uri: ${ping.auth-base-url}/${ping.environment-id}/as/token
 
 ping:
   environment-id: ${PING_ENVIRONMENT_ID:changeme-environment-id}
-  # Region-specific base domain — auth.pingone.com/api.pingone.com (NA), .eu (Europe),
-  # .asia (APAC), .ca (Canada). Match whichever your PingOne environment's region uses.
-  auth-base-url: https://auth.pingone.com
-  api-base-url: https://api.pingone.com
+  # Each PingOne region has its own domain: .com (North America), .eu (Europe), .asia (Asia-Pacific),
+  # .ca (Canada). Set both to the region of your environment.
+  auth-base-url: ${PING_AUTH_BASE_URL:https://auth.pingone.com}
+  api-base-url: ${PING_API_BASE_URL:https://api.pingone.com}
 
 springdoc:
   swagger-ui:
     path: /swagger-ui.html
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info
