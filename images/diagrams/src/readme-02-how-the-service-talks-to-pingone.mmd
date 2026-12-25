@@ -1,5 +1,5 @@
 flowchart LR
-    C["Your app"] -- "/api/mfa/…" --> S["learning-ping-mfa"]
-    S -- "worker ID and secret" --> T["auth.pingone.com<br/>/{envId}/as/token"]
-    S -- "token: start and check" --> A["auth.pingone.com<br/>/{envId}/deviceAuthentications"]
-    S -- "token: pair and list devices" --> M["api.pingone.com<br/>/environments/{envId}/users/…"]
+    C["Your app"] -->|"1. /api/mfa/…"| S["learning-ping-mfa"]
+    S -->|"2. worker ID and secret"| T["auth.pingone.com<br/>/{envId}/as/token"]
+    S -->|"3. token: start and check"| A["auth.pingone.com<br/>/{envId}/deviceAuthentications"]
+    S -->|"3. token: pair and list devices"| M["api.pingone.com<br/>/environments/{envId}/users/…"]
