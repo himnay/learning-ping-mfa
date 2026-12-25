@@ -46,28 +46,7 @@ it: it pairs a device with a user, sends a code, and checks the code the user ty
 A check is called a **device authentication** in PingOne. It has an ID and a status, and it goes through
 two calls: one starts it, one brings the code. In this example the user has paired a phone number.
 
-```mermaid
-sequenceDiagram
-    actor U as User
-    participant C as Your app
-    participant S as learning-ping-mfa
-    participant P as PingOne
-    C->>S: POST /users/{userId}/authentications
-    S->>P: start a device authentication
-    P-->>U: text message with a code
-    P-->>S: id, status OTP_REQUIRED
-    S-->>C: id, status OTP_REQUIRED
-    U->>C: types the code
-    C->>S: POST /authentications/{id}/otp
-    S->>P: check the code
-    alt right code
-        P-->>S: status COMPLETED
-        S-->>C: 200, status COMPLETED
-    else wrong code
-        P-->>S: 400
-        S-->>C: 400, with PingOne's explanation
-    end
-```
+<img src="images/diagrams/readme-01-how-a-check-works.jpg" width="1000" alt="How a check works">
 
 The code never passes through this service on its way to the user. PingOne creates it, sends it and
 decides whether it was right.
@@ -168,13 +147,7 @@ If you can choose, let PingOne do the whole login. There is less to get wrong.
 <a id="architecture"></a>
 ## <span style="color:hsl(193,80%,58%)">6. 🏗️ <a name="h-06-how-the-service-talks-to-pingone"><img src="images/icons/heading/README/06-how-the-service-talks-to-pingone.svg" height="36" align="middle" alt="How the service talks to PingOne"></a></span>
 
-```mermaid
-flowchart LR
-    C["Your app"] -- "/api/mfa/…" --> S["learning-ping-mfa"]
-    S -- "worker ID and secret" --> T["auth.pingone.com<br/>/{envId}/as/token"]
-    S -- "token: start and check" --> A["auth.pingone.com<br/>/{envId}/deviceAuthentications"]
-    S -- "token: pair and list devices" --> M["api.pingone.com<br/>/environments/{envId}/users/…"]
-```
+<img src="images/diagrams/readme-02-how-the-service-talks-to-pingone.jpg" width="1000" alt="How the service talks to PingOne">
 
 PingOne has two domains: one for logins and checks (`auth`) and one for managing data (`api`).
 `PingOneClientConfig` therefore creates two [`RestClient`][RestClient]s. `PingOneMfaClient` uses them and is

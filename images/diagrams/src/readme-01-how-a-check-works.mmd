@@ -1,0 +1,20 @@
+sequenceDiagram
+    actor U as User
+    participant C as Your app
+    participant S as learning-ping-mfa
+    participant P as PingOne
+    C->>S: POST /users/{userId}/authentications
+    S->>P: start a device authentication
+    P-->>U: text message with a code
+    P-->>S: id, status OTP_REQUIRED
+    S-->>C: id, status OTP_REQUIRED
+    U->>C: types the code
+    C->>S: POST /authentications/{id}/otp
+    S->>P: check the code
+    alt right code
+        P-->>S: status COMPLETED
+        S-->>C: 200, status COMPLETED
+    else wrong code
+        P-->>S: 400
+        S-->>C: 400, with PingOne's explanation
+    end
