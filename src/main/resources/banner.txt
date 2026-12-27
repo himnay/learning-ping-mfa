@@ -1,16 +1,16 @@
-${AnsiColor.BRIGHT_BLUE}
-██████╗ ██╗███╗   ██╗ ██████╗    ███╗   ███╗███████╗ █████╗
-██╔══██╗██║████╗  ██║██╔════╝    ████╗ ████║██╔════╝██╔══██╗
-██████╔╝██║██╔██╗ ██║██║  ███╗   ██╔████╔██║█████╗  ███████║
-██╔═══╝ ██║██║╚██╗██║██║   ██║   ██║╚██╔╝██║██╔══╝  ██╔══██║
-██║     ██║██║ ╚████║╚██████╔╝   ██║ ╚═╝ ██║██║     ██║  ██║
-╚═╝     ╚═╝╚═╝  ╚═══╝ ╚═════╝    ╚═╝     ╚═╝╚═╝     ╚═╝  ╚═╝
+${AnsiColor.51}██████╗ ██╗███╗   ██╗ ██████╗    ███╗   ███╗███████╗ █████╗
+${AnsiColor.45}██╔══██╗██║████╗  ██║██╔════╝    ████╗ ████║██╔════╝██╔══██╗
+${AnsiColor.39}██████╔╝██║██╔██╗ ██║██║  ███╗   ██╔████╔██║█████╗  ███████║
+${AnsiColor.39}██╔═══╝ ██║██║╚██╗██║██║   ██║   ██║╚██╔╝██║██╔══╝  ██╔══██║
+${AnsiColor.63}██║     ██║██║ ╚████║╚██████╔╝   ██║ ╚═╝ ██║██║     ██║  ██║
+${AnsiColor.99}╚═╝     ╚═╝╚═╝  ╚═══╝ ╚═════╝    ╚═╝     ╚═╝╚═╝     ╚═╝  ╚═╝
 ${AnsiColor.DEFAULT}
-:: ${spring.application.name} ::           learning REST API for PingOne MFA
-:: Spring Boot ::             ${spring-boot.version}
-:: Java ::                    ${java.version}
-:: Port ::                    ${server.port:8090}
-:: Profile ::                 ${spring.profiles.active:default}
-:: Environment ::              ${ping.environment-id:unset}
+${AnsiColor.GREEN} :: learning-ping-mfa ::${AnsiColor.DEFAULT}  (v0.0.1-SNAPSHOT)
+${AnsiColor.GREEN} :: Spring Boot ::${AnsiColor.DEFAULT}        (${spring-boot.version})
+${AnsiColor.GREEN} :: Java ::${AnsiColor.DEFAULT}               (${java.version})
+${AnsiColor.GREEN} :: Port ::${AnsiColor.DEFAULT}               ${server.port:8080}
+${AnsiColor.GREEN} :: Environment ::${AnsiColor.DEFAULT}        ${ping.environment-id:unset}
+${AnsiColor.GREEN} :: Profile ::${AnsiColor.DEFAULT}            ${spring.profiles.active:default}
 
-Device pairing (SMS/Voice/Email/TOTP) + deviceAuthentications (OTP/push) — worker client_credentials only
+ learning REST API for PingOne MFA
+ Device pairing (SMS/Voice/Email/TOTP) + deviceAuthentications (OTP/push) — worker client_credentials only
