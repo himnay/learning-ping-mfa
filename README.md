@@ -31,12 +31,19 @@ it: it pairs a device with a user, sends a code, and checks the code the user ty
 <a id="four-words"></a>
 ## <span style="color:hsl(56,80%,50%)">1. 📖 <a name="h-01-four-words-you-need"><img src="images/icons/heading/README/01-four-words-you-need.svg" height="36" align="middle" alt="Four words you need"></a></span>
 
+<img src="images/tables/README/four-words-you-need.webp" width="700" alt="Table: Four words you need (Environment, User, Device, Worker)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Four words you need -->
 | Word | Meaning |
 |---|---|
 | **Environment** | Your separate area in PingOne, with its own users and policies. Its ID is part of every address |
 | **User** | A person in that environment. This service works only with users who already exist there |
 | **Device** | Something a user can prove to have: a phone number, an email address, an authenticator app (TOTP) or the PingOne mobile app |
 | **Worker** | An application that logs in as itself, not for a user. This service is a worker |
+
+</details>
 
 ---
 
@@ -53,6 +60,11 @@ decides whether it was right.
 
 The status says what comes next:
 
+<img src="images/tables/README/the-status-says-what-comes-next.webp" width="700" alt="Table: The status says what comes next (OTP_REQUIRED, PUSH_CONFIRMATION_REQUIRED, DEVICE_SELECTION_REQUIRED, COMPLETED, FAILED)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: The status says what comes next -->
 | Status | Meaning |
 |---|---|
 | `OTP_REQUIRED` | The user has to enter a code |
@@ -60,6 +72,8 @@ The status says what comes next:
 | `DEVICE_SELECTION_REQUIRED` | The user has several devices and one must be chosen |
 | `COMPLETED` | The second factor is proven |
 | `FAILED` | It isn't, and this check is over |
+
+</details>
 
 This service covers the first case. It has no endpoint to choose a device or to ask for the result of a
 push message.
@@ -133,12 +147,19 @@ middle, after that decision:
 
 There are two ways to use PingOne for it:
 
+<img src="images/tables/README/there-are-two-ways-to-use-pingone-for-it.webp" width="700" alt="Table: There are two ways to use PingOne for it (Who shows the pages, Who checks the password and makes the decision, Who connects user, session and result, Fits)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: There are two ways to use PingOne for it -->
 | | PingOne's own login pages | The MFA API (this project) |
 |---|---|---|
 | Who shows the pages | PingOne. The browser is redirected there, with OpenID Connect | Your app |
 | Who checks the password and makes the decision | PingOne, by its policies | Your app |
 | Who connects user, session and result | PingOne | **You**, see [section 3](#calling-app) |
 | Fits | Most web and mobile logins | An existing login that needs a second factor, or a program without a browser |
+
+</details>
 
 If you can choose, let PingOne do the whole login. There is less to get wrong.
 
@@ -178,11 +199,18 @@ Passing on every PingOne error would mislead the caller. A `401` from PingOne me
 a problem with its token. The caller would think that *they* have to log in. `ApiExceptionHandler` therefore
 separates the two kinds:
 
+<img src="images/tables/README/whose-fault-is-an-error.webp" width="700" alt="Table: Whose fault is an error? (The request was wrong: wrong code, unknown user, too many attempts, PingOne refuses this service, issues no token, or has a fault itself, PingOne doesn't answer, or can't be reached)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: Whose fault is an error? -->
 | What happened | The caller gets |
 |---|---|
 | The request was wrong: wrong code, unknown user, too many attempts | PingOne's own status and text (`400`, `404`, `429`, …) |
 | PingOne refuses this service, issues no token, or has a fault itself | `502`, with the details only in the log |
 | PingOne doesn't answer, or can't be reached | `504`, after 5 seconds without a connection or 30 seconds without an answer |
+
+</details>
 
 ---
 
@@ -256,6 +284,11 @@ Splunk reads the folder `logs` of this repo. Start the application in the main f
 
 All addresses start with `/api/mfa`. Swagger UI is at `http://localhost:8090/swagger-ui.html`.
 
+<img src="images/tables/README/rest-api-and-tests.webp" width="700" alt="Table: REST API and tests (POST /users/{userId}/devices, GET /users/{userId}/devices, POST /users/{userId}/authentications, POST /authentications/{id}/otp)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
+
+<!-- title: REST API and tests -->
 | Request | Body | What it does |
 |---|---|---|
 | `POST /users/{userId}/devices` | `type` (`SMS`, `VOICE`, `EMAIL`, `TOTP`), `target`, `nickname` | Pairs a device. `201` |
@@ -263,8 +296,14 @@ All addresses start with `/api/mfa`. Swagger UI is at `http://localhost:8090/swa
 | `POST /users/{userId}/authentications` | | Starts a check. `201` |
 | `POST /authentications/{id}/otp` | `otp`, 6 to 10 digits | Checks the code |
 
+</details>
+
 `./mvnw test` needs no PingOne account, and no test contacts PingOne. The settings in `src/test/resources`
 replace its addresses with a closed port on localhost:
+
+<img src="images/tables/README/test-what-it-covers.webp" width="700" alt="Table: Test, What it covers (PingOneMfaClientTest, PingMfaControllerTest, WorkerTokenTest, PingOnePropertiesTest, LearningPingMfaApplicationTests)">
+
+<details><summary>Table as text (to search, copy and use the links)</summary>
 
 | Test | What it covers |
 |---|---|
@@ -273,6 +312,8 @@ replace its addresses with a closed port on localhost:
 | `WorkerTokenTest` | The whole service against a fake PingOne on localhost: getting a token, reusing it, replacing a revoked one, being refused one |
 | `PingOnePropertiesTest` | Only PingOne's own addresses are accepted |
 | `LearningPingMfaApplicationTests` | The application starts |
+
+</details>
 
 ---
 
